@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>历史文化学习系统 - 测试页面</title>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f0f0f0;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background-color: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+        }
+        .test-section {
+            margin: 20px 0;
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        .test-section h2 {
+            margin-top: 0;
+            color: #555;
+        }
+        button {
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            text-align: center;
+            text-decoration: none;
+            display: inline-block;
+            font-size: 16px;
+            margin: 10px 0;
+            cursor: pointer;
+            border-radius: 4px;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        .result {
+            margin-top: 10px;
+            padding: 10px;
+            background-color: #f9f9f9;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            white-space: pre-wrap;
+            font-family: monospace;
+        }
+        .error {
+            color: red;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>历史文化学习系统 - 前后端交互测试</h1>
+        
+        <!-- 测试用户列表获取 -->
+        <div class="test-section">
+            <h2>测试1: 获取用户列表</h2>
+            <button onclick="getUsers()">获取用户列表</button>
+            <div id="usersResult" class="result"></div>
+        </div>
+        
+        <!-- 测试获取随机题目 -->
+        <div class="test-section">
+            <h2>测试2: 获取随机题目</h2>
+            <button onclick="getRandomQuestion()">获取随机题目</button>
+            <div id="questionResult" class="result"></div>
+        </div>
+        
+        <!-- 测试获取题库列表 -->
+        <div class="test-section">
+            <h2>测试3: 获取题库列表</h2>
+            <button onclick="getQuestionBanks()">获取题库列表</button>
+            <div id="banksResult" class="result"></div>
+        </div>
+    </div>
+    
+    <script>
+        // 后端API基础URL
+        const API_BASE_URL = 'http://localhost:8080/api';
+        
+        // 获取用户列表
+        function getUsers() {
+            const resultDiv = document.getElementById('usersResult');
+            resultDiv.innerHTML = '加载中...';
+            
+            axios.get(`${API_BASE_URL}/users`)
+                .then(response => {
+                    resultDiv.innerHTML = JSON.stringify(response.data, null, 2);
+                })
+                .catch(error => {
+                    resultDiv.innerHTML = `<span class="error">错误: ${error.message}</span>`;
+                });
+        }
+        
+        // 获取随机题目
+        function getRandomQuestion() {
+            const resultDiv = document.getElementById('questionResult');
+            resultDiv.innerHTML = '加载中...';
+            
+            axios.get(`${API_BASE_URL}/questions/random`)
+                .then(response => {
+                    resultDiv.innerHTML = JSON.stringify(response.data, null, 2);
+                })
+                .catch(error => {
+                    resultDiv.innerHTML = `<span class="error">错误: ${error.message}</span>`;
+                });
+        }
+        
+        // 获取题库列表
+        function getQuestionBanks() {
+            const resultDiv = document.getElementById('banksResult');
+            resultDiv.innerHTML = '加载中...';
+            
+            axios.get(`${API_BASE_URL}/question-banks`)
+                .then(response => {
+                    resultDiv.innerHTML = JSON.stringify(response.data, null, 2);
+                })
+                .catch(error => {
+                    resultDiv.innerHTML = `<span class="error">错误: ${error.message}</span>`;
+                });
+        }
+    </script>
+</body>
+</html>
