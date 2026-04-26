@@ -4,6 +4,8 @@ import jakarta.persistence.*;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.Date;
+
 @Data
 @NoArgsConstructor
 @Entity
@@ -24,6 +26,9 @@ public class MediaResource {
     private String category;
     private String period; // 历史时期，如唐朝
     private Long views;
+    @Temporal(TemporalType.DATE)
+    @Column(name = "publish_date")
+    private Date publishDate;
     @Column(columnDefinition = "INTEGER DEFAULT 0")
     private Long likeCount;
     @Column(columnDefinition = "INTEGER DEFAULT 0")

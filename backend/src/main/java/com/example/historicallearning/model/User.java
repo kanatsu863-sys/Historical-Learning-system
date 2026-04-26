@@ -38,6 +38,9 @@ public class User {
     @Column(nullable = false, columnDefinition = "INTEGER DEFAULT 0")
     private Integer totalStudyTime = 0;
 
+    @Column(nullable = false, columnDefinition = "BOOLEAN DEFAULT FALSE")
+    private Boolean privateAccount = false;
+
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(
             name = "user_role",
@@ -152,6 +155,14 @@ public class User {
 
     public void setTotalStudyTime(Integer totalStudyTime) {
         this.totalStudyTime = totalStudyTime;
+    }
+
+    public Boolean getPrivateAccount() {
+        return privateAccount;
+    }
+
+    public void setPrivateAccount(Boolean privateAccount) {
+        this.privateAccount = privateAccount;
     }
 
     public Set<Role> getRoles() {

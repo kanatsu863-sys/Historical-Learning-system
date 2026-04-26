@@ -37,6 +37,30 @@
               @blur="focusedField = ''"
             />
           </el-form-item>
+          <el-form-item prop="captchaCode">
+            <div class="captcha-row">
+              <el-input 
+                v-model="loginForm.captchaCode" 
+                placeholder="请输入验证码" 
+                prefix-icon="Key" 
+                class="login-input captcha-input"
+                :class="{ 'input-focus': focusedField === 'captcha' }"
+                @focus="focusedField = 'captcha'"
+                @blur="focusedField = ''"
+              />
+              <img 
+                v-if="captchaImage" 
+                :src="captchaImage" 
+                alt="验证码" 
+                class="captcha-img" 
+                @click="getCaptcha" 
+                title="点击刷新验证码"
+              />
+              <div v-else class="captcha-img captcha-placeholder" @click="getCaptcha">
+                <span>加载中</span>
+              </div>
+            </div>
+          </el-form-item>
           <el-form-item prop="userType">
             <div class="user-type-container">
               <span class="type-label">用户类型：</span>
@@ -70,7 +94,7 @@
 </template>
 
 <script>
-import { Calendar, Check, User, Lock } from '@element-plus/icons-vue'
+import { Calendar, Check, User, Lock, Key } from '@element-plus/icons-vue'
 
 export default {
   name: 'Login',
@@ -78,15 +102,19 @@ export default {
     Calendar,
     Check,
     User,
-    Lock
+    Lock,
+    Key
   },
   data() {
     return {
       loading: false,
       focusedField: '',
+      captchaKey: '',
+      captchaImage: '',
       loginForm: {
         username: '',
         password: '',
+        captchaCode: '',
         userType: 'user'
       },
       loginRules: {
@@ -95,60 +123,59 @@ export default {
         ],
         password: [
           { required: true, message: '请输入密码', trigger: 'blur' }
+        ],
+        captchaCode: [
+          { required: true, message: '请输入验证码', trigger: 'blur' },
+          { min: 4, max: 4, message: '验证码为4位', trigger: 'blur' }
         ]
       }
     }
   },
+  mounted() {
+    this.getCaptcha();
+  },
   methods: {
+    async getCaptcha() {
+      try {
+        const response = await this.$axios.get('/api/auth/captcha');
+        if (response.data.success) {
+          this.captchaKey = response.data.captchaKey;
+          this.captchaImage = response.data.captchaImage;
+        }
+      } catch (error) {
+        console.error('获取验证码失败:', error);
+      }
+    },
     async handleLogin() {
       this.$refs.loginFormRef.validate(async (valid) => {
         if (valid) {
           this.loading = true;
           try {
-            // 调用后端登录API
-            console.log('发送登录请求到:', '/auth/login');
-            console.log('登录数据:', JSON.stringify({
-              username: this.loginForm.username,
-              password: this.loginForm.password
-            }));
-            
             const response = await this.$axios.post('/api/auth/login', {
               username: this.loginForm.username,
               password: this.loginForm.password,
-              userType: this.loginForm.userType
+              userType: this.loginForm.userType,
+              captchaKey: this.captchaKey,
+              captchaCode: this.loginForm.captchaCode
             });
             
-            console.log('登录响应状态:', response.status);
-            console.log('登录响应头:', response.headers);
-            console.log('登录响应数据:', JSON.stringify(response.data));
-            
             if (response.data.success) {
-              // 登录成功
               const user = response.data.user;
-              console.log('用户信息:', JSON.stringify(user));
-              console.log('用户ID类型:', typeof user.id);
-              console.log('用户ID值:', user.id);
-              
-              // 保存登录状态
               this.loginSuccess(user);
             } else {
-              // 登录失败
               this.$message.error(response.data.message || '登录失败');
+              this.getCaptcha();
             }
           } catch (error) {
             console.error('登录请求失败:', error);
             if (error.response) {
-              console.error('错误状态:', error.response.status);
-              console.error('错误数据:', JSON.stringify(error.response.data));
-              console.error('错误头:', error.response.headers);
               this.$message.error(`登录失败: ${error.response.data?.message || '服务器错误'}`);
             } else if (error.request) {
-              console.error('请求已发送但未收到响应:', error.request);
               this.$message.error('登录请求失败，请检查网络连接');
             } else {
-              console.error('请求配置错误:', error.message);
               this.$message.error('登录请求配置错误');
             }
+            this.getCaptcha();
           } finally {
             this.loading = false;
           }
@@ -156,14 +183,12 @@ export default {
       });
     },
     loginSuccess(user) {
-      // 保存登录状态到localStorage
       localStorage.setItem('isLoggedIn', 'true');
       localStorage.setItem('userType', this.loginForm.userType);
       localStorage.setItem('username', user.username);
-      localStorage.setItem('userId', String(user.id)); // 保存用户ID为字符串
+      localStorage.setItem('userId', String(user.id));
       
       this.$message.success('登录成功');
-      // 登录成功后跳转到首页
       this.$router.push('/');
     }
   }
@@ -318,6 +343,43 @@ export default {
   box-shadow: 0 0 0 3px rgba(75, 108, 183, 0.15) !important;
 }
 
+.captcha-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.captcha-input {
+  flex: 1;
+}
+
+.captcha-img {
+  height: 55px;
+  width: 130px;
+  border-radius: 10px;
+  border: 2px solid #e0e0e0;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: #f5f7fa;
+}
+
+.captcha-img:hover {
+  border-color: #4b6cb7;
+  box-shadow: 0 0 0 3px rgba(75, 108, 183, 0.15);
+  transform: translateY(-1px);
+}
+
+.captcha-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #909399;
+  font-size: 13px;
+}
+
 .user-type-container {
   display: flex;
   align-items: center;
@@ -345,8 +407,6 @@ export default {
 .type-button:hover {
   transform: translateY(-1px);
 }
-
-
 
 .login-btn {
   width: 100%;
@@ -395,8 +455,6 @@ export default {
   transform: translateY(-1px);
 }
 
-
-
 /* 响应式设计 */
 @media (max-width: 480px) {
   .login-card {
@@ -423,13 +481,16 @@ export default {
   .login-input {
     height: 50px;
   }
+
+  .captcha-img {
+    height: 50px;
+    width: 110px;
+  }
   
   .login-btn {
     height: 50px;
     font-size: 16px;
   }
-  
-
 }
 
 /* 表单动画 */

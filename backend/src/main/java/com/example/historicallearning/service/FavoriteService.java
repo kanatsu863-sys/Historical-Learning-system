@@ -2,9 +2,12 @@ package com.example.historicallearning.service;
 
 import com.example.historicallearning.dao.FavoriteRepository;
 import com.example.historicallearning.model.Favorite;
+import com.example.historicallearning.model.Literature;
+import com.example.historicallearning.model.MediaResource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -99,6 +102,42 @@ public class FavoriteService {
             result.put("isFavorited", true);
             result.put("favoriteCount", getFavoriteCount(targetId, targetType));
         }
+        return result;
+    }
+
+    public Map<String, Object> getUserFavoritesWithDetails(Long userId) {
+        List<Favorite> favorites = favoriteRepository.findByUserIdOrderByCreateTimeDesc(userId);
+        List<Map<String, Object>> litList = new ArrayList<>();
+        List<Map<String, Object>> mediaList = new ArrayList<>();
+        for (Favorite fav : favorites) {
+            Map<String, Object> item = new HashMap<>();
+            item.put("id", fav.getId());
+            item.put("targetId", fav.getTargetId());
+            item.put("targetType", fav.getTargetType());
+            item.put("createTime", fav.getCreateTime());
+            if ("literature".equals(fav.getTargetType())) {
+                Optional<Literature> litOpt = literatureService.getLiteratureById(fav.getTargetId());
+                if (litOpt.isPresent()) {
+                    Literature lit = litOpt.get();
+                    item.put("title", lit.getTitle());
+                    item.put("description", lit.getDescription());
+                }
+                litList.add(item);
+            } else if ("media".equals(fav.getTargetType())) {
+                Optional<MediaResource> mediaOpt = mediaResourceService.getMediaResourceById(fav.getTargetId());
+                if (mediaOpt.isPresent()) {
+                    MediaResource media = mediaOpt.get();
+                    item.put("title", media.getTitle());
+                    item.put("description", media.getDescription());
+                    item.put("coverImage", media.getCoverUrl());
+                }
+                mediaList.add(item);
+            }
+        }
+        Map<String, Object> result = new HashMap<>();
+        result.put("literature", litList);
+        result.put("media", mediaList);
+        result.put("total", favorites.size());
         return result;
     }
 }

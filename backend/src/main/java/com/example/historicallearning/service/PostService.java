@@ -48,14 +48,14 @@ public class PostService {
         Optional<Post> post = postRepository.findById(id);
         if (post.isPresent()) {
             Post p = post.get();
-            // 为帖子填充作者头像
-            if (p.getAuthorAvatar() == null || p.getAuthorAvatar().isEmpty()) {
-                // 从User表中获取作者头像
-                Optional<User> userOpt = userRepository.findById(p.getAuthorId());
-                if (userOpt.isPresent()) {
-                    User user = userOpt.get();
-                    p.setAuthorAvatar(user.getAvatar());
-                }
+            // 从User表中获取作者信息并更新
+            Optional<User> userOpt = userRepository.findById(p.getAuthorId());
+            if (userOpt.isPresent()) {
+                User user = userOpt.get();
+                p.setAuthorAvatar(user.getAvatar());
+                // authorName 显示 nickname（昵称），authorUsername 显示 username（用户名）
+                p.setAuthorName(user.getNickname() != null && !user.getNickname().isEmpty() ? user.getNickname() : "");
+                p.setAuthorUsername(user.getUsername());
             }
             return p;
         }
@@ -119,24 +119,16 @@ public class PostService {
     // 获取所有帖子（按创建时间倒序）
     public List<Post> getAllPosts() {
         List<Post> posts = postRepository.findAllByOrderByCreateTimeDesc();
-        // 为每个帖子填充作者头像
+        // 为每个帖子填充作者信息
         for (Post post : posts) {
-            System.out.println("Post ID: " + post.getId() + ", Author ID: " + post.getAuthorId() + ", Author Name: " + post.getAuthorName());
-            if (post.getAuthorAvatar() == null || post.getAuthorAvatar().isEmpty()) {
-                // 从User表中获取作者头像
-                System.out.println("Fetching user with ID: " + post.getAuthorId());
-                Optional<User> userOpt = userRepository.findById(post.getAuthorId());
-                if (userOpt.isPresent()) {
-                    User user = userOpt.get();
-                    System.out.println("User found: " + user.getUsername() + ", Avatar: " + user.getAvatar());
-                    post.setAuthorAvatar(user.getAvatar() != null ? user.getAvatar() : "");
-                    System.out.println("Set author avatar to: " + post.getAuthorAvatar());
-                } else {
-                    System.out.println("User not found for ID: " + post.getAuthorId());
-                    post.setAuthorAvatar("");
-                }
-            } else {
-                System.out.println("Author avatar already set: " + post.getAuthorAvatar());
+            // 从User表中获取作者信息并更新
+            Optional<User> userOpt = userRepository.findById(post.getAuthorId());
+            if (userOpt.isPresent()) {
+                User user = userOpt.get();
+                post.setAuthorAvatar(user.getAvatar() != null ? user.getAvatar() : "");
+                // authorName 显示 nickname（昵称），authorUsername 显示 username（用户名）
+                post.setAuthorName(user.getNickname() != null && !user.getNickname().isEmpty() ? user.getNickname() : "");
+                post.setAuthorUsername(user.getUsername());
             }
         }
         return posts;

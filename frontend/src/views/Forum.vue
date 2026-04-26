@@ -39,8 +39,11 @@
         
         <div class="post-footer">
           <div class="author-info">
-            <el-avatar :size="32" :src="item.authorAvatar ? (item.authorAvatar.startsWith('http://') || item.authorAvatar.startsWith('https://') ? item.authorAvatar : (item.authorAvatar.startsWith('/') ? item.authorAvatar : '/uploads/avatars/' + item.authorAvatar)) : ''">{{ item.authorName.charAt(0) }}</el-avatar>
-            <span class="author-name">{{ item.authorName }}</span>
+            <el-avatar :size="32" :src="item.authorAvatar ? (item.authorAvatar.startsWith('http://') || item.authorAvatar.startsWith('https://') ? item.authorAvatar : (item.authorAvatar.startsWith('/') ? item.authorAvatar : '/uploads/avatars/' + item.authorAvatar)) : ''">{{ (item.authorName || item.authorUsername).charAt(0) }}</el-avatar>
+            <div class="author-text">
+              <span class="author-name">{{ item.authorName || item.authorUsername }}</span>
+              <span class="author-username">@{{ item.authorUsername }}</span>
+            </div>
           </div>
           <div class="post-stats">
             <el-button size="small" @click="handleLike(item.id)">
@@ -382,9 +385,21 @@ export default {
   gap: 10px;
 }
 
+.author-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .author-name {
-  color: #606266;
+  color: #303133;
   font-size: 14px;
+  font-weight: 500;
+}
+
+.author-username {
+  color: #909399;
+  font-size: 12px;
 }
 
 .post-stats {

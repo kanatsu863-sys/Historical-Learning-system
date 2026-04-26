@@ -56,6 +56,8 @@
         <el-tabs v-model="activeTab" class="profile-tabs">
           <el-tab-pane label="学习记录" name="study"></el-tab-pane>
           <el-tab-pane label="我的收藏" name="favorites"></el-tab-pane>
+          <el-tab-pane label="我的关注" name="following"></el-tab-pane>
+          <el-tab-pane label="我的粉丝" name="followers"></el-tab-pane>
           <el-tab-pane label="错题集" name="wrongQuestions"></el-tab-pane>
           <el-tab-pane label="我的帖子" name="myPosts"></el-tab-pane>
           <el-tab-pane label="我的评论" name="myComments"></el-tab-pane>
@@ -94,6 +96,17 @@
           </el-row>
         </el-card>
         
+        <el-card shadow="hover" class="ai-assistant-card">
+          <div class="ai-assistant-header">
+            <h3>🤖 AI 学霸导师</h3>
+            <p class="ai-desc">基于你的学习数据，AI 为你生成个性化学习建议</p>
+            <el-button type="primary" @click="callAiAssistant" :loading="aiLoading" class="ai-btn">
+              <el-icon style="margin-right: 6px;"><MagicStick /></el-icon>
+              召唤 AI 学霸导师
+            </el-button>
+          </div>
+        </el-card>
+
         <el-card shadow="hover" class="study-list-card">
           <h3>最近学习记录</h3>
           <el-table :data="recentStudyRecords" stripe>
@@ -144,6 +157,54 @@
             </el-card>
           </el-col>
         </el-row>
+      </div>
+
+      <div v-else-if="activeTab === 'following'" class="follow-content">
+        <div v-if="followingList.length === 0" class="empty-follow">
+          <el-empty description="暂无关注用户"></el-empty>
+        </div>
+        <el-row v-else :gutter="16" class="follow-list">
+          <el-col :xs="24" :sm="12" :md="8" v-for="user in followingList" :key="user.id">
+            <el-card shadow="hover" class="follow-card" @click="goToUserProfile(user.id)">
+              <div class="follow-card-inner">
+                <el-avatar :size="56" :src="user.avatar ? (user.avatar.startsWith('http') || user.avatar.startsWith('/') ? user.avatar : '/uploads/avatars/' + user.avatar) : ''">{{ (user.nickname || user.username || '?').charAt(0) }}</el-avatar>
+                <div class="follow-info">
+                  <h4>{{ user.nickname || user.username }}</h4>
+                  <p>@{{ user.username }}</p>
+                  <span class="follow-counts">{{ user.followingCount }} 关注 · {{ user.followerCount }} 粉丝</span>
+                </div>
+                <el-button size="small" type="primary" plain @click.stop="toggleFollowUser(user)">已关注</el-button>
+              </div>
+            </el-card>
+          </el-col>
+        </el-row>
+        <div class="follow-pagination" v-if="followingTotal > 20">
+          <el-pagination layout="prev, pager, next" :total="followingTotal" :page-size="20" @current-change="handleFollowingPageChange"></el-pagination>
+        </div>
+      </div>
+
+      <div v-else-if="activeTab === 'followers'" class="follow-content">
+        <div v-if="followerList.length === 0" class="empty-follow">
+          <el-empty description="暂无粉丝"></el-empty>
+        </div>
+        <el-row v-else :gutter="16" class="follow-list">
+          <el-col :xs="24" :sm="12" :md="8" v-for="user in followerList" :key="user.id">
+            <el-card shadow="hover" class="follow-card" @click="goToUserProfile(user.id)">
+              <div class="follow-card-inner">
+                <el-avatar :size="56" :src="user.avatar ? (user.avatar.startsWith('http') || user.avatar.startsWith('/') ? user.avatar : '/uploads/avatars/' + user.avatar) : ''">{{ (user.nickname || user.username || '?').charAt(0) }}</el-avatar>
+                <div class="follow-info">
+                  <h4>{{ user.nickname || user.username }}</h4>
+                  <p>@{{ user.username }}</p>
+                  <span class="follow-counts">{{ user.followingCount }} 关注 · {{ user.followerCount }} 粉丝</span>
+                </div>
+                <el-button v-if="!user.isSelf" size="small" :type="user.isFollowed ? 'default' : 'primary'" plain @click.stop="toggleFollowFollower(user)">{{ user.isFollowed ? '已关注' : '关注' }}</el-button>
+              </div>
+            </el-card>
+          </el-col>
+        </el-row>
+        <div class="follow-pagination" v-if="followerTotal > 20">
+          <el-pagination layout="prev, pager, next" :total="followerTotal" :page-size="20" @current-change="handleFollowerPageChange"></el-pagination>
+        </div>
       </div>
 
       <div v-else-if="activeTab === 'wrongQuestions'" class="wrong-questions-content">
@@ -203,13 +264,12 @@
           <el-form-item label="账号设置">
             <el-button type="primary" size="small" @click="showPasswordDialog">修改密码</el-button>
           </el-form-item>
-          <el-form-item label="隐私设置">
-            <el-checkbox v-model="settingsForm.privateProfile">设置为私密账号</el-checkbox>
-            <el-checkbox v-model="settingsForm.hideStudyRecords">隐藏学习记录</el-checkbox>
+          <el-form-item label="隐私账号">
+            <el-switch v-model="settingsForm.privateProfile" active-text="开启" inactive-text="关闭" @change="savePrivacy" />
+            <div class="setting-desc">开启后，其他用户只能看到你的关注和粉丝数量，无法查看具体列表、学习记录和个人收藏</div>
           </el-form-item>
           <el-form-item>
             <el-button type="primary" @click="saveSettings">保存设置</el-button>
-            <el-button>取消</el-button>
           </el-form-item>
         </el-form>
       </div>
@@ -300,11 +360,86 @@
         </span>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="aiDialogVisible" title="🤖 AI 学霸导师 — 个性化学习分析" width="700px" :close-on-click-modal="false" class="ai-dialog">
+      <div class="ai-dialog-content">
+        <div v-if="aiLoading" class="ai-loading">
+          <el-icon class="ai-loading-icon is-loading"><Loading /></el-icon>
+          <p>AI 正在深度分析你的学习数据，请稍候...</p>
+          <p class="ai-loading-sub">正在读取错题详情、题型分布、错因分析...</p>
+        </div>
+        <div v-else-if="aiAnalysis" class="ai-result">
+          <div class="ai-result-text" v-html="formatAiAnalysis(aiAnalysis)"></div>
+
+          <div class="ai-data-summary" v-if="aiStudyData">
+            <h4>📊 学习数据概览</h4>
+            <el-row :gutter="12">
+              <el-col :span="6"><div class="ai-data-item"><span class="ai-data-value">{{ aiStudyData.studyDays }}</span><span class="ai-data-label">学习天数</span></div></el-col>
+              <el-col :span="6"><div class="ai-data-item"><span class="ai-data-value">{{ aiStudyData.completedQuestions }}</span><span class="ai-data-label">完成题目</span></div></el-col>
+              <el-col :span="6"><div class="ai-data-item"><span class="ai-data-value">{{ aiStudyData.correctRate }}%</span><span class="ai-data-label">正确率</span></div></el-col>
+              <el-col :span="6"><div class="ai-data-item"><span class="ai-data-value">{{ aiStudyData.wrongCount }}</span><span class="ai-data-label">错题数</span></div></el-col>
+            </el-row>
+          </div>
+
+          <div class="ai-distribution" v-if="aiWrongTypeDistribution && Object.keys(aiWrongTypeDistribution).length > 0">
+            <h4>📋 错题题型分布</h4>
+            <div class="ai-distribution-bars">
+              <div class="ai-dist-row" v-for="(count, type) in aiWrongTypeDistribution" :key="type">
+                <span class="ai-dist-label">{{ type }}</span>
+                <div class="ai-dist-bar-wrap">
+                  <div class="ai-dist-bar" :style="{ width: getDistBarWidth(count, aiStudyData.wrongCount) }"></div>
+                </div>
+                <span class="ai-dist-count">{{ count }} 道</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="ai-distribution" v-if="aiWrongBankDistribution && Object.keys(aiWrongBankDistribution).length > 0">
+            <h4>📖 错题来源分布</h4>
+            <div class="ai-distribution-bars">
+              <div class="ai-dist-row" v-for="(count, bank) in aiWrongBankDistribution" :key="bank">
+                <span class="ai-dist-label">{{ bank }}</span>
+                <div class="ai-dist-bar-wrap">
+                  <div class="ai-dist-bar ai-dist-bar-bank" :style="{ width: getDistBarWidth(count, aiStudyData.wrongCount) }"></div>
+                </div>
+                <span class="ai-dist-count">{{ count }} 道</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="ai-wrong-details" v-if="aiWrongDetails && aiWrongDetails.length > 0">
+            <h4>❌ 典型错题示例</h4>
+            <div class="ai-wrong-item" v-for="(item, index) in aiWrongDetails" :key="index">
+              <div class="ai-wrong-header">
+                <span class="ai-wrong-index">错题 {{ index + 1 }}</span>
+                <el-tag size="small" type="warning">{{ item.type }}</el-tag>
+                <el-tag size="small" type="info">{{ item.bankName }}</el-tag>
+              </div>
+              <div class="ai-wrong-body">
+                <p class="ai-wrong-question">{{ item.content }}</p>
+                <div class="ai-wrong-answers">
+                  <span class="ai-answer-wrong">你的答案：{{ item.userAnswer }}</span>
+                  <span class="ai-answer-correct">正确答案：{{ item.correctAnswer }}</span>
+                </div>
+                <p class="ai-wrong-explanation" v-if="item.explanation && item.explanation !== '无解析'">💡 {{ item.explanation }}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div v-else class="ai-empty">
+          <p>点击下方按钮获取 AI 个性化学习分析</p>
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="aiDialogVisible = false">关闭</el-button>
+        <el-button type="primary" @click="callAiAssistant" :loading="aiLoading">重新分析</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script>
-import { Message, Document, VideoPlay, Delete } from '@element-plus/icons-vue'
+import { Message, Document, VideoPlay, Delete, MagicStick, Loading } from '@element-plus/icons-vue'
 
 export default {
   name: 'Profile',
@@ -341,9 +476,14 @@ export default {
       favoriteList: [],
       favoriteFilter: 'all',
       filteredFavorites: [],
+      followingList: [],
+      followingTotal: 0,
+      followingPage: 0,
+      followerList: [],
+      followerTotal: 0,
+      followerPage: 0,
       settingsForm: {
-        privateProfile: false,
-        hideStudyRecords: false
+        privateProfile: false
       },
       editProfileVisible: false,
       editForm: {
@@ -405,6 +545,13 @@ export default {
           { validator: this.validateConfirmPassword, trigger: 'blur' }
         ]
       },
+      aiDialogVisible: false,
+      aiLoading: false,
+      aiAnalysis: '',
+      aiStudyData: null,
+      aiWrongTypeDistribution: null,
+      aiWrongBankDistribution: null,
+      aiWrongDetails: null,
       // 从localStorage获取当前登录用户名
       currentUsername: localStorage.getItem('username') || '',
       // 从localStorage获取当前用户ID
@@ -412,15 +559,23 @@ export default {
     }
   },
   mounted() {
-    console.log('localStorage内容:', localStorage);
-    console.log('userId:', localStorage.getItem('userId'));
-    console.log('currentUsername:', this.currentUsername);
     this.getUserInfo();
     this.getStudyRecords();
     this.getMyPosts();
     this.getMyComments();
     this.getWrongQuestionsCount();
     this.getFavorites();
+  },
+  watch: {
+    activeTab(val) {
+      if (val === 'following') {
+        this.followingPage = 0;
+        this.loadFollowingList();
+      } else if (val === 'followers') {
+        this.followerPage = 0;
+        this.loadFollowerList();
+      }
+    }
   },
   methods: {
     getUserRoleLabel(role) {
@@ -453,6 +608,7 @@ export default {
         this.editForm.bio = response.data.bio || '';
         this.editForm.avatar = response.data.avatar || '';
         localStorage.setItem('userAvatar', response.data.avatar || '');
+        this.settingsForm.privateProfile = response.data.privateAccount || false;
         await this.loadStudyStats();
       } catch (error) {
         console.error('获取用户信息失败:', error);
@@ -707,13 +863,101 @@ export default {
     },
     async saveSettings() {
       try {
-        // 调用后端API保存设置
-        await this.$axios.put(`/api/users/${this.userId}/settings`, this.settingsForm);
+        await this.$axios.put(`/api/users/${this.userId}/privacy`, {
+          privateAccount: this.settingsForm.privateProfile
+        });
         this.$message.success('设置保存成功');
       } catch (error) {
         console.error('保存设置失败:', error);
         this.$message.error('保存设置失败');
       }
+    },
+    async savePrivacy() {
+      try {
+        await this.$axios.put(`/api/users/${this.userId}/privacy`, {
+          privateAccount: this.settingsForm.privateProfile
+        });
+        this.$message.success(this.settingsForm.privateProfile ? '已开启私密账号' : '已关闭私密账号');
+      } catch (error) {
+        console.error('保存隐私设置失败:', error);
+        this.$message.error('保存隐私设置失败');
+      }
+    },
+    async loadFollowingList() {
+      try {
+        const response = await this.$axios.get(`/api/follow/following/${this.userId}`, {
+          params: { page: this.followingPage, size: 20 }
+        });
+        this.followingList = response.data.content || [];
+        this.followingTotal = response.data.totalElements || 0;
+      } catch (error) {
+        console.error('获取关注列表失败:', error);
+      }
+    },
+    async loadFollowerList() {
+      try {
+        const response = await this.$axios.get(`/api/follow/followers/${this.userId}`, {
+          params: { page: this.followerPage, size: 20 }
+        });
+        this.followerList = (response.data.content || []).map(u => ({
+          ...u,
+          isFollowed: true,
+          isSelf: u.id === this.userId
+        }));
+        this.followerTotal = response.data.totalElements || 0;
+        for (let u of this.followerList) {
+          if (!u.isSelf) {
+            try {
+              const res = await this.$axios.get('/api/follow/check', {
+                params: { followerId: this.userId, followingId: u.id }
+              });
+              u.isFollowed = res.data.isFollowing;
+            } catch (e) {}
+          }
+        }
+      } catch (error) {
+        console.error('获取粉丝列表失败:', error);
+      }
+    },
+    async toggleFollowUser(user) {
+      try {
+        const response = await this.$axios.post('/api/follow/toggle', {
+          followerId: this.userId,
+          followingId: user.id
+        });
+        if (!response.data.isFollowing) {
+          this.followingList = this.followingList.filter(u => u.id !== user.id);
+          this.followingTotal--;
+        }
+        this.$message.success(response.data.isFollowing ? '关注成功' : '已取消关注');
+      } catch (error) {
+        console.error('关注操作失败:', error);
+        this.$message.error('关注操作失败');
+      }
+    },
+    async toggleFollowFollower(user) {
+      try {
+        const response = await this.$axios.post('/api/follow/toggle', {
+          followerId: this.userId,
+          followingId: user.id
+        });
+        user.isFollowed = response.data.isFollowing;
+        this.$message.success(response.data.isFollowing ? '关注成功' : '已取消关注');
+      } catch (error) {
+        console.error('关注操作失败:', error);
+        this.$message.error('关注操作失败');
+      }
+    },
+    handleFollowingPageChange(page) {
+      this.followingPage = page - 1;
+      this.loadFollowingList();
+    },
+    handleFollowerPageChange(page) {
+      this.followerPage = page - 1;
+      this.loadFollowerList();
+    },
+    goToUserProfile(userId) {
+      this.$router.push(`/user/${userId}`);
     },
     handleAvatarSuccess(response) {
       if (response.success) {
@@ -740,6 +984,43 @@ export default {
         return false;
       }
       return true;
+    },
+    async callAiAssistant() {
+      this.aiDialogVisible = true;
+      this.aiLoading = true;
+      this.aiAnalysis = '';
+      this.aiStudyData = null;
+      this.aiWrongTypeDistribution = null;
+      this.aiWrongBankDistribution = null;
+      this.aiWrongDetails = null;
+      try {
+        const response = await this.$axios.get(`/api/ai/analyze/${this.userId}`);
+        if (response.data.success) {
+          this.aiAnalysis = response.data.analysis;
+          this.aiStudyData = response.data.studyData;
+          this.aiWrongTypeDistribution = response.data.wrongTypeDistribution || null;
+          this.aiWrongBankDistribution = response.data.wrongBankDistribution || null;
+          this.aiWrongDetails = response.data.wrongDetails || null;
+        } else {
+          this.aiAnalysis = response.data.analysis || 'AI 分析暂时不可用，请稍后再试。';
+        }
+      } catch (error) {
+        console.error('AI 分析请求失败:', error);
+        this.aiAnalysis = 'AI 分析请求失败，请检查网络连接后重试。';
+      } finally {
+        this.aiLoading = false;
+      }
+    },
+    formatAiAnalysis(text) {
+      if (!text) return '';
+      return text
+        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\n/g, '<br/>');
+    },
+    getDistBarWidth(count, total) {
+      if (!total || total === 0) return '0%';
+      const pct = Math.round((count / total) * 100);
+      return Math.max(pct, 8) + '%';
     },
     goToAdmin() {
       this.$router.push('/admin');
@@ -1464,5 +1745,336 @@ export default {
   .user-info h1 {
     font-size: 20px;
   }
+}
+
+.follow-card {
+  margin-bottom: 16px;
+  cursor: pointer;
+  transition: transform 0.2s;
+}
+
+.follow-card:hover {
+  transform: translateY(-2px);
+}
+
+.follow-card-inner {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.follow-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.follow-info h4 {
+  margin: 0 0 4px 0;
+  color: #303133;
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.follow-info p {
+  margin: 0 0 4px 0;
+  color: #909399;
+  font-size: 13px;
+}
+
+.follow-counts {
+  color: #b0b0b0;
+  font-size: 12px;
+}
+
+.follow-pagination {
+  display: flex;
+  justify-content: center;
+  margin-top: 20px;
+}
+
+.setting-desc {
+  color: #909399;
+  font-size: 12px;
+  margin-top: 4px;
+  line-height: 1.5;
+}
+
+.ai-assistant-card {
+  margin-bottom: var(--spacing-lg);
+  border-radius: var(--border-radius);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+  transition: all 0.3s ease;
+  background: linear-gradient(135deg, #e8eef7 0%, #f0f4ff 100%);
+}
+
+.ai-assistant-card:hover {
+  box-shadow: var(--shadow-md);
+}
+
+.ai-assistant-header {
+  text-align: center;
+  padding: var(--spacing-lg);
+}
+
+.ai-assistant-header h3 {
+  margin: 0 0 8px 0;
+  color: var(--primary-color);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.ai-desc {
+  margin: 0 0 var(--spacing-md) 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.ai-btn {
+  background: linear-gradient(135deg, #2a5298, #1e3c72);
+  border: none;
+  font-size: 15px;
+  padding: 12px 28px;
+  border-radius: 20px;
+  transition: all 0.3s ease;
+}
+
+.ai-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(42, 82, 152, 0.4);
+}
+
+.ai-dialog-content {
+  min-height: 200px;
+  padding: var(--spacing-md);
+}
+
+.ai-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 60px 0;
+}
+
+.ai-loading-icon {
+  font-size: 40px;
+  color: var(--primary-color);
+  margin-bottom: 16px;
+}
+
+.ai-loading p {
+  color: var(--text-secondary);
+  font-size: 15px;
+}
+
+.ai-loading-sub {
+  color: var(--text-tertiary);
+  font-size: 13px;
+  margin-top: 8px;
+}
+
+.ai-result {
+  animation: fadeIn 0.5s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.ai-result-text {
+  font-size: 15px;
+  line-height: 1.8;
+  color: var(--text-primary);
+  padding: var(--spacing-md);
+  background-color: var(--background-light);
+  border-radius: var(--border-radius);
+  border-left: 4px solid var(--primary-color);
+  margin-bottom: var(--spacing-md);
+}
+
+.ai-data-summary {
+  padding: var(--spacing-md);
+  background-color: var(--background-white);
+  border-radius: var(--border-radius);
+  border: 1px solid var(--border-color);
+}
+
+.ai-data-summary h4 {
+  margin: 0 0 12px 0;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.ai-data-item {
+  text-align: center;
+  padding: 12px 8px;
+  background-color: var(--background-light);
+  border-radius: var(--border-radius);
+}
+
+.ai-data-value {
+  display: block;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--primary-color);
+  margin-bottom: 4px;
+}
+
+.ai-data-label {
+  display: block;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+
+.ai-distribution {
+  padding: var(--spacing-md);
+  background-color: var(--background-white);
+  border-radius: var(--border-radius);
+  border: 1px solid var(--border-color);
+  margin-top: var(--spacing-md);
+}
+
+.ai-distribution h4 {
+  margin: 0 0 12px 0;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.ai-distribution-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ai-dist-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ai-dist-label {
+  min-width: 70px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  text-align: right;
+}
+
+.ai-dist-bar-wrap {
+  flex: 1;
+  height: 20px;
+  background-color: var(--background-light);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.ai-dist-bar {
+  height: 100%;
+  background: linear-gradient(90deg, #2a5298, #5b8def);
+  border-radius: 10px;
+  transition: width 0.6s ease;
+  min-width: 8%;
+}
+
+.ai-dist-bar-bank {
+  background: linear-gradient(90deg, #e6a23c, #f5c861);
+}
+
+.ai-dist-count {
+  min-width: 50px;
+  font-size: 13px;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.ai-wrong-details {
+  padding: var(--spacing-md);
+  background-color: var(--background-white);
+  border-radius: var(--border-radius);
+  border: 1px solid var(--border-color);
+  margin-top: var(--spacing-md);
+}
+
+.ai-wrong-details h4 {
+  margin: 0 0 12px 0;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.ai-wrong-item {
+  padding: 12px;
+  background-color: var(--background-light);
+  border-radius: var(--border-radius);
+  margin-bottom: 10px;
+  border-left: 3px solid #e6a23c;
+}
+
+.ai-wrong-item:last-child {
+  margin-bottom: 0;
+}
+
+.ai-wrong-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ai-wrong-index {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary-color);
+}
+
+.ai-wrong-body {
+  padding-left: 4px;
+}
+
+.ai-wrong-question {
+  margin: 0 0 8px 0;
+  font-size: 14px;
+  color: var(--text-primary);
+  line-height: 1.6;
+}
+
+.ai-wrong-answers {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+
+.ai-answer-wrong {
+  color: #f56c6c;
+  font-weight: 500;
+}
+
+.ai-answer-correct {
+  color: #67c23a;
+  font-weight: 500;
+}
+
+.ai-wrong-explanation {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border-color);
+}
+
+.ai-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 60px 0;
+  color: var(--text-tertiary);
+  font-size: 15px;
 }
 </style>

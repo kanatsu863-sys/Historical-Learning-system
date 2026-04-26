@@ -6,8 +6,8 @@
           <h1>{{ media.title }}</h1>
           <div class="header-info">
             <span class="info-tag category-tag"><el-icon><Folder /></el-icon>{{ media.category }}</span>
-            <span class="info-tag duration-tag"><el-icon><Clock /></el-icon>{{ media.duration }}</span>
-            <span class="info-tag date-tag"><el-icon><Calendar /></el-icon>{{ media.publishDate }}</span>
+            <span class="info-tag duration-tag"><el-icon><Clock /></el-icon>{{ formatDurationCN(media.duration) }}</span>
+            <span class="info-tag date-tag"><el-icon><Calendar /></el-icon>{{ formatPublishDate(media.publishDate) }}</span>
           </div>
         </div>
       </template>
@@ -100,10 +100,10 @@
           <h2>相关信息</h2>
           <el-descriptions :column="2" border>
             <el-descriptions-item label="资源类型">{{ media.mediaType === 'video' ? '视频' : '音频' }}</el-descriptions-item>
-            <el-descriptions-item label="时长">{{ media.duration }}</el-descriptions-item>
+            <el-descriptions-item label="时长">{{ formatDurationCN(media.duration) }}</el-descriptions-item>
             <el-descriptions-item label="分类">{{ media.category }}</el-descriptions-item>
             <el-descriptions-item label="观看次数">{{ media.views }}次</el-descriptions-item>
-            <el-descriptions-item label="发布日期">{{ media.publishDate }}</el-descriptions-item>
+            <el-descriptions-item label="发布日期">{{ formatPublishDate(media.publishDate) }}</el-descriptions-item>
             <el-descriptions-item label="点赞数">{{ likeCount }}个</el-descriptions-item>
             <el-descriptions-item label="收藏数">{{ favoriteCount }}个</el-descriptions-item>
           </el-descriptions>
@@ -120,7 +120,7 @@
                     <el-icon v-if="item.mediaType === 'video'" class="related-icon"><VideoPlay /></el-icon>
                     <el-icon v-else class="related-icon"><Headset /></el-icon>
                   </div>
-                  <span class="duration-badge">{{ item.duration }}</span>
+                  <span class="duration-badge">{{ formatDurationShort(item.duration) }}</span>
                 </div>
                 <h3>{{ item.title }}</h3>
                 <el-button type="primary" size="small" class="detail-btn">查看详情</el-button>
@@ -337,6 +337,53 @@ export default {
       const mins = Math.floor(seconds / 60);
       const secs = Math.floor(seconds % 60);
       return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    },
+    formatDurationCN(duration) {
+      if (!duration) return '未知';
+      const totalSeconds = typeof duration === 'string' ? this.parseDurationToSeconds(duration) : parseInt(duration);
+      if (isNaN(totalSeconds) || totalSeconds <= 0) return '未知';
+      const mins = Math.floor(totalSeconds / 60);
+      const secs = totalSeconds % 60;
+      if (mins > 0) {
+        return secs > 0 ? `${mins}分${secs}秒` : `${mins}分`;
+      }
+      return `${secs}秒`;
+    },
+    formatDurationShort(duration) {
+      if (!duration) return '00:00';
+      const totalSeconds = typeof duration === 'string' ? this.parseDurationToSeconds(duration) : parseInt(duration);
+      if (isNaN(totalSeconds) || totalSeconds <= 0) return '00:00';
+      const mins = Math.floor(totalSeconds / 60);
+      const secs = totalSeconds % 60;
+      return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    },
+    parseDurationToSeconds(str) {
+      if (!str) return 0;
+      if (typeof str === 'number') return str;
+      const parts = String(str).split(':');
+      if (parts.length === 2) {
+        return parseInt(parts[0]) * 60 + parseInt(parts[1]);
+      }
+      if (parts.length === 3) {
+        return parseInt(parts[0]) * 3600 + parseInt(parts[1]) * 60 + parseInt(parts[2]);
+      }
+      return parseInt(str) || 0;
+    },
+    formatPublishDate(date) {
+      if (!date) return this.getCurrentDate();
+      const d = new Date(date);
+      if (isNaN(d.getTime())) return this.getCurrentDate();
+      const year = d.getFullYear();
+      const month = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    },
+    getCurrentDate() {
+      const now = new Date();
+      const year = now.getFullYear();
+      const month = String(now.getMonth() + 1).padStart(2, '0');
+      const day = String(now.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
     },
     async checkLikeStatus() {
       if (!this.userId) return;

@@ -11,12 +11,16 @@
       </div>
       
       <div class="author-info">
-        <el-avatar :size="48" :src="post.authorAvatar ? (post.authorAvatar.startsWith('http://') || post.authorAvatar.startsWith('https://') ? post.authorAvatar : (post.authorAvatar.startsWith('/') ? post.authorAvatar : '/uploads/avatars/' + post.authorAvatar)) : ''">{{ post.authorName.charAt(0) }}</el-avatar>
-        <div class="author-details">
-          <h3>{{ post.authorName }}</h3>
-          <p class="author-desc">历史爱好者</p>
+        <div class="author-left" @click="goToUserProfile(post.authorId)">
+          <el-avatar :size="48" :src="post.authorAvatar ? (post.authorAvatar.startsWith('http://') || post.authorAvatar.startsWith('https://') ? post.authorAvatar : (post.authorAvatar.startsWith('/') ? post.authorAvatar : '/uploads/avatars/' + post.authorAvatar)) : ''">{{ (post.authorName || post.authorUsername || '?').charAt(0) }}</el-avatar>
+          <div class="author-details">
+            <h3>{{ post.authorName || post.authorUsername }}</h3>
+            <p class="author-desc">@{{ post.authorUsername }}</p>
+          </div>
         </div>
-        <el-button type="primary" size="small">关注</el-button>
+        <el-button v-if="!isSelf" :type="isFollowing ? 'default' : 'primary'" size="small" @click="toggleFollow" :loading="followLoading">
+          {{ isFollowing ? '已关注' : '关注' }}
+        </el-button>
       </div>
       
       <div class="post-content">
@@ -291,14 +295,17 @@ export default {
       replyTargetId: null, // 当前正在回复的评论 ID
       replyTargetName: '', // 当前正在回复的用户名字
       replyContent: '', // 回复的内容
-      likedComments: [] // 存储用户已经点赞的评论 ID
+      likedComments: [], // 存储用户已经点赞的评论 ID
+      isFollowing: false,
+      followLoading: false,
+      isSelf: false
     }
   },
   mounted() {
-    // 获取路由参数中的ID
     this.postId = this.$route.params.id;
     this.getPostDetail();
     this.getComments();
+    this.checkFollowStatus();
   },
   methods: {
     getCategoryLabel(category) {
@@ -323,11 +330,10 @@ export default {
     async getPostDetail() {
       this.loading = true;
       try {
-        // 从后端API获取帖子详情
         const response = await this.$axios.get(`/api/posts/${this.postId}`);
         this.post = response.data;
-        
-        // 获取帖子点赞状态
+        const userId = parseInt(localStorage.getItem('userId')) || 0;
+        this.isSelf = userId === this.post.authorId;
         await this.checkPostLikeStatus();
       } catch (error) {
         console.error('获取帖子详情失败:', error);
@@ -335,6 +341,46 @@ export default {
       } finally {
         this.loading = false;
       }
+    },
+    async checkFollowStatus() {
+      try {
+        const userId = localStorage.getItem('userId');
+        if (!userId || !this.post.authorId) return;
+        if (parseInt(userId) === this.post.authorId) {
+          this.isSelf = true;
+          return;
+        }
+        const response = await this.$axios.get('/api/follow/check', {
+          params: { followerId: userId, followingId: this.post.authorId }
+        });
+        this.isFollowing = response.data.isFollowing;
+      } catch (error) {
+        console.error('检查关注状态失败:', error);
+      }
+    },
+    async toggleFollow() {
+      try {
+        const userId = localStorage.getItem('userId');
+        if (!userId) {
+          this.$message.error('请先登录');
+          return;
+        }
+        this.followLoading = true;
+        const response = await this.$axios.post('/api/follow/toggle', {
+          followerId: Number(userId),
+          followingId: this.post.authorId
+        });
+        this.isFollowing = response.data.isFollowing;
+        this.$message.success(this.isFollowing ? '关注成功' : '已取消关注');
+      } catch (error) {
+        console.error('关注操作失败:', error);
+        this.$message.error('关注操作失败');
+      } finally {
+        this.followLoading = false;
+      }
+    },
+    goToUserProfile(userId) {
+      this.$router.push(`/user/${userId}`);
     },
     async getComments() {
       this.loading = true;
@@ -674,6 +720,18 @@ export default {
   padding: 20px;
   background-color: #fafafa;
   border-radius: 8px;
+}
+
+.author-left {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  cursor: pointer;
+  flex: 1;
+}
+
+.author-left:hover .author-details h3 {
+  color: #2a5298;
 }
 
 .author-details h3 {

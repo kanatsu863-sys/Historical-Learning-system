@@ -30,6 +30,8 @@ public class Post {
     @Column(nullable = false)
     private String authorName;
 
+    private String authorUsername;
+
     private String authorAvatar;
 
     private int viewCount = 0;
@@ -100,6 +102,14 @@ public class Post {
 
     public void setAuthorName(String authorName) {
         this.authorName = authorName;
+    }
+
+    public String getAuthorUsername() {
+        return authorUsername;
+    }
+
+    public void setAuthorUsername(String authorUsername) {
+        this.authorUsername = authorUsername;
     }
 
     public String getAuthorAvatar() {

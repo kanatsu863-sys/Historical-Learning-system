@@ -3,6 +3,9 @@ package com.example.historicallearning.controller;
 import com.example.historicallearning.model.User;
 import com.example.historicallearning.service.UserService;
 import com.example.historicallearning.service.StudyRecordService;
+import com.example.historicallearning.service.FollowService;
+import com.example.historicallearning.service.FavoriteService;
+import com.example.historicallearning.dao.PostRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -26,6 +29,15 @@ public class UserController {
 
     @Autowired
     private StudyRecordService studyRecordService;
+
+    @Autowired
+    private FollowService followService;
+
+    @Autowired
+    private FavoriteService favoriteService;
+
+    @Autowired
+    private PostRepository postRepository;
 
     @PostMapping
     public ResponseEntity<User> createUser(@RequestBody User user) {
@@ -176,5 +188,102 @@ public class UserController {
         } else {
             return new ResponseEntity<>(Map.of("success", false, "message", "原密码错误或用户不存在"), HttpStatus.BAD_REQUEST);
         }
+    }
+
+    @GetMapping("/{id}/profile")
+    public ResponseEntity<Map<String, Object>> getUserProfile(
+            @PathVariable("id") Long id,
+            @RequestParam(required = false) Long viewerId) {
+        Optional<User> userOpt = userService.getUserById(id);
+        if (userOpt.isEmpty()) {
+            return new ResponseEntity<>(HttpStatus.NOT_FOUND);
+        }
+        User user = userOpt.get();
+        boolean isSelf = viewerId != null && viewerId.equals(id);
+        boolean isPrivate = Boolean.TRUE.equals(user.getPrivateAccount());
+
+        Map<String, Object> profile = new HashMap<>();
+        profile.put("id", user.getId());
+        profile.put("username", user.getUsername());
+        profile.put("nickname", user.getNickname());
+        profile.put("avatar", user.getAvatar());
+        profile.put("bio", user.getBio());
+        profile.put("isSelf", isSelf);
+        profile.put("isPrivate", isPrivate);
+        profile.put("followingCount", followService.getFollowingCount(id));
+        profile.put("followerCount", followService.getFollowerCount(id));
+
+        if (viewerId != null) {
+            profile.put("isFollowing", followService.isFollowing(viewerId, id));
+        } else {
+            profile.put("isFollowing", false);
+        }
+
+        if (isSelf || !isPrivate) {
+            profile.put("studyDays", user.getStudyDays());
+            profile.put("completedQuestions", user.getCompletedQuestions());
+            int correct = user.getCorrectQuestions() != null ? user.getCorrectQuestions() : 0;
+            int completed = user.getCompletedQuestions() != null ? user.getCompletedQuestions() : 0;
+            profile.put("correctRate", completed > 0 ? Math.round((double) correct / completed * 100) : 0);
+            profile.put("postCount", postRepository.findByUser_Id(id).size());
+        }
+
+        if (isSelf) {
+            profile.put("email", user.getEmail());
+        }
+
+        return new ResponseEntity<>(profile, HttpStatus.OK);
+    }
+
+    @GetMapping("/{id}/posts")
+    public ResponseEntity<List<Map<String, Object>>> getUserPosts(@PathVariable("id") Long id) {
+        List<com.example.historicallearning.model.Post> posts = postRepository.findByUser_Id(id);
+        List<Map<String, Object>> result = new java.util.ArrayList<>();
+        for (com.example.historicallearning.model.Post post : posts) {
+            Map<String, Object> map = new HashMap<>();
+            map.put("id", post.getId());
+            map.put("title", post.getTitle());
+            map.put("category", post.getCategory());
+            map.put("likeCount", post.getLikeCount());
+            map.put("commentCount", post.getCommentCount());
+            map.put("viewCount", post.getViewCount());
+            map.put("createTime", post.getCreateTime());
+            result.add(map);
+        }
+        return new ResponseEntity<>(result, HttpStatus.OK);
+    }
+
+    @GetMapping("/{id}/favorites")
+    public ResponseEntity<Map<String, Object>> getUserFavoritesProfile(
+            @PathVariable("id") Long id,
+            @RequestParam(required = false) Long viewerId) {
+        Optional<User> userOpt = userService.getUserById(id);
+        if (userOpt.isEmpty()) {
+            return new ResponseEntity<>(HttpStatus.NOT_FOUND);
+        }
+        User user = userOpt.get();
+        boolean isSelf = viewerId != null && viewerId.equals(id);
+        boolean isPrivate = Boolean.TRUE.equals(user.getPrivateAccount());
+
+        if (!isSelf && isPrivate) {
+            Map<String, Object> result = new HashMap<>();
+            result.put("private", true);
+            return new ResponseEntity<>(result, HttpStatus.OK);
+        }
+        return new ResponseEntity<>(favoriteService.getUserFavoritesWithDetails(id), HttpStatus.OK);
+    }
+
+    @PutMapping("/{id}/privacy")
+    public ResponseEntity<Map<String, Object>> updatePrivacy(
+            @PathVariable("id") Long id,
+            @RequestBody Map<String, Boolean> body) {
+        Optional<User> userOpt = userService.getUserById(id);
+        if (userOpt.isEmpty()) {
+            return new ResponseEntity<>(HttpStatus.NOT_FOUND);
+        }
+        User user = userOpt.get();
+        user.setPrivateAccount(body.getOrDefault("privateAccount", false));
+        userService.updateUser(user);
+        return new ResponseEntity<>(Map.of("success", true, "privateAccount", user.getPrivateAccount()), HttpStatus.OK);
     }
 }
